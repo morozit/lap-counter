@@ -65,6 +65,13 @@
   .grid2{display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center;margin-top:8px}
   ol.help{padding-left:20px;margin:6px 0;color:var(--muted)}
   ol.help li{margin-bottom:4px}
+  a{color:var(--acc)}
+  #syncBox{margin-bottom:10px}
+  #syncBox ol.help{margin-top:8px}
+  #syncSt.ok{color:var(--ok)}#syncSt.bad{color:var(--bad)}
+  #syncQR{margin-top:10px;text-align:center}
+  #syncQR img{background:#fff;padding:8px;border-radius:8px;width:220px;max-width:100%;image-rendering:pixelated}
+  label.mini{background:var(--panel);border:1px solid var(--line);border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;min-height:40px}
 </style>
 </head>
 <body>
@@ -129,7 +136,7 @@
         <li>Повзунком під відео знайдіть момент, коли в зоні немає машин, і натисніть «Запам'ятати порожню трасу».</li>
         <li>Повзунком знайдіть кадр, де видно машину. «+ Додати машину» → «🎯 Взяти колір» → торкніться машини на відео. Можна взяти 2–3 кольори з однієї машини (кузов, наліпка, підсвітка).</li>
         <li>Натисніть «▶ Порахувати кола»: відео програється з початку, і програма рахує кола та час. Якщо щось пропущено, збільште допуск або зменшіть кількість точок у налаштуваннях і порахуйте ще раз.</li>
-        <li>Колір, узятий з живої камери над трасою (кнопка «🎯 Колір з камери»), працює найнадійніше, бо освітлення те саме. Колір з фото — зручний старт, але при іншому світлі може не збігтися.</li>
+        <li>Колір, узятий з відео чи живої камери над трасою (кнопка «🎯 Колір з відео» біля машини, потім торкніться машини на відео), працює найнадійніше, бо освітлення те саме. Колір з фото — зручний старт, але при іншому світлі може не збігтися.</li>
         <li>Порада: на темну/сіру машину наклейте яскравий шматочок кольорового скотчу на дах — так розпізнавання значно надійніше. Кольори машин мають відрізнятися.</li>
       </ol>
     </details>
@@ -138,6 +145,34 @@
   <section>
     <h2>Гараж машин</h2>
     <div class="small" style="margin-bottom:8px">Додайте всі свої машини один раз: назва, фото з різних боків і колір. Перед стартом позначте галочкою «У гонці», хто змагається.</div>
+    <div class="panel" id="syncBox">
+      <div class="row" style="margin:0;justify-content:space-between"><b>☁️ Спільний гараж для всіх пристроїв</b><span id="syncSt" class="small"></span></div>
+      <div id="syncOff">
+        <div class="small" style="margin-top:6px">Зараз машини зберігаються <b>тільки на цьому пристрої</b>. Під'єднайте спільний гараж один раз, і на телефоні та комп'ютері будуть ті самі машини. Безкоштовно: гараж лежить у вашому акаунті GitHub, у секретному файлі (gist).</div>
+        <ol class="help">
+          <li>Відкрийте <a href="https://github.com/settings/tokens/new?scopes=gist&amp;description=Lap%20counter%20garage" target="_blank" rel="noopener">створення ключа на GitHub</a> (увійдіть, якщо попросить). Галочка «gist» уже стоїть. У полі «Expiration» виберіть «No expiration» і натисніть зелену кнопку «Generate token» унизу сторінки.</li>
+          <li>Скопіюйте ключ (починається з <b>ghp_</b>), вставте сюди і натисніть «Під'єднати».</li>
+        </ol>
+        <div class="row"><input type="text" id="tokIn" placeholder="ghp_…" style="flex:1;min-width:160px" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="tokBtn" class="primary">Під'єднати</button></div>
+        <div class="small" style="margin-top:6px">На другому пристрої ключ вводити не треба: після під'єднання тут з'явиться QR-код і посилання.</div>
+      </div>
+      <div id="syncOn" style="display:none">
+        <div class="row">
+          <button id="syncNow" class="mini">🔄 Оновити зараз</button>
+          <button id="syncLink" class="mini">📱 Під'єднати інший пристрій</button>
+          <button id="syncOffBtn" class="mini danger">Від'єднати</button>
+        </div>
+        <div id="syncQR" style="display:none">
+          <div class="small">Наведіть камеру телефона на код або відкрийте посилання на іншому пристрої. Не пересилайте його іншим людям: з ним можна змінювати ваш гараж.</div>
+          <img id="qrImg" alt="QR-код для під'єднання">
+          <div class="row" style="justify-content:center"><button id="copyLink" class="mini">📋 Скопіювати посилання</button></div>
+        </div>
+      </div>
+      <div class="row">
+        <button id="expBtn" class="mini">💾 Зберегти гараж у файл</button>
+        <label class="mini">📂 Додати з файлу<input type="file" id="impIn" accept=".json,application/json" hidden></label>
+      </div>
+    </div>
     <div class="row" style="margin:0 0 8px">
       <span id="racers" class="small"></span>
       <button class="mini" id="allIn">Усі в гонку</button>
@@ -145,7 +180,7 @@
     </div>
     <div id="cars"></div>
     <button id="addCar">+ Додати машину</button>
-    <input type="file" id="photoIn" accept="image/*" hidden>
+    <input type="file" id="photoIn" accept="image/*" multiple hidden>
     <div id="pmodal">
       <div class="ptitle" id="ptitle"></div>
       <canvas id="pcan"></canvas>
@@ -174,6 +209,7 @@
   </section>
 </main>
 
+<script src="qrcode.min.js"></script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -201,11 +237,14 @@ const race = { state: 'idle', t0: 0, tStop: 0, finishOrder: [] };
 
 /* ---------- збереження ---------- */
 function msg(t) { $('status').textContent = t || ''; }
+function flash() { const el = $('status'); el.animate([{ background: '#ffcc0055' }, { background: 'transparent' }], { duration: 1500 }); }
 function save() {
   if (demo) return;
+  const dirty = track();
   try { localStorage.setItem('lapcounter', JSON.stringify({
-    S, zone, cars: cars.map(c => ({ id: c.id, name: c.name, samples: c.samples, rgb: c.rgb, photos: c.photos, inRace: c.inRace }))
+    S, zone, cars: cars.map(c => ({ id: c.id, uid: c.uid, upd: c.upd, name: c.name, samples: c.samples, rgb: c.rgb, photos: c.photos, inRace: c.inRace }))
   })); } catch (e) { msg('Не вдалося зберегти: забагато фото. Видаліть кілька фото.'); }
+  if (dirty && SY.token) { clearTimeout(syTimer); syTimer = setTimeout(sync, 1500); }
 }
 function load() {
   try {
@@ -218,10 +257,177 @@ function load() {
 }
 function newCar(o = {}) {
   return Object.assign({
-    id: nextId++, name: 'Машина ' + (cars.length + 1), samples: [], rgb: [], photos: [], inRace: true,
+    id: nextId++, uid: newUid(), upd: 0, name: 'Машина ' + (cars.length + 1), samples: [], rgb: [], photos: [], inRace: true,
     laps: 0, lapTimes: [], best: 0, lastCross: 0, started: false, finished: false, finishTime: 0,
     present: false, absent: 0, count: 0, seenAt: 0
   }, o);
+}
+
+/* ---------- спільний гараж: синхронізація через секретний GitHub Gist ---------- */
+// Гараж (назви, кольори, фото) спільний для всіх пристроїв. Налаштування, зона фінішу та «У гонці» — свої на кожному пристрої.
+// Кожна машина — окремий файл car-<uid>.json у gist (так кожен файл менший за 1 МБ). Видалені машини — у deleted.json.
+const GIST_MARK = 'lapcounter-garage.json';
+const SY = { token: '', gist: '', del: {}, sig: {}, last: 0 };
+let syBusy = false, syAgain = false, syTimer = 0;
+function newUid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+function loadSync() { try { Object.assign(SY, JSON.parse(localStorage.getItem('lapcounter-sync') || '{}')); } catch (e) {} }
+function saveSync() { try { localStorage.setItem('lapcounter-sync', JSON.stringify(SY)); } catch (e) {} }
+const pickCar = c => ({ uid: c.uid, upd: c.upd, name: c.name, samples: c.samples, rgb: c.rgb, photos: c.photos });
+const carSig = c => c.name + '|' + JSON.stringify(c.samples) + '|' + JSON.stringify(c.rgb) + '|' + c.photos.map(p => p.length + p.slice(-24)).join(',');
+// Викликається при кожному збереженні: помічає змінені машини часом зміни, а видалені — «надгробком».
+function track() {
+  let dirty = false;
+  const seen = new Set();
+  cars.forEach(c => {
+    seen.add(c.uid);
+    const s = carSig(c);
+    if (SY.sig[c.uid] !== s || !c.upd) { c.upd = Date.now(); SY.sig[c.uid] = s; dirty = true; }
+  });
+  Object.keys(SY.sig).forEach(u => { if (!seen.has(u)) { SY.del[u] = Date.now(); delete SY.sig[u]; dirty = true; } });
+  if (dirty) saveSync();
+  return dirty;
+}
+function syncUI(t, cls) {
+  $('syncOff').style.display = SY.token ? 'none' : '';
+  $('syncOn').style.display = SY.token ? '' : 'none';
+  const el = $('syncSt');
+  if (t === undefined) { t = SY.token ? (SY.last ? 'синхронізовано о ' + new Date(SY.last).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' }) : '') : 'вимкнено'; cls = SY.token ? 'ok' : ''; }
+  el.textContent = t; el.className = 'small ' + (cls || '');
+}
+async function gh(method, path, body) {
+  const r = await fetch('https://api.github.com' + path, {
+    method, cache: 'no-store',
+    headers: { Authorization: 'Bearer ' + SY.token, Accept: 'application/vnd.github+json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  if (r.status === 401) throw new Error('ключ GitHub не підходить або відкликаний');
+  if (r.status === 404) { const e = new Error('спільний гараж не знайдено'); e.nf = true; throw e; }
+  if (!r.ok) throw new Error('GitHub відповів ' + r.status);
+  return r.json();
+}
+async function findOrCreateGist() {
+  for (let page = 1; page <= 10; page++) {
+    const list = await gh('GET', `/gists?per_page=100&page=${page}`);
+    const g = list.find(x => x.files && x.files[GIST_MARK]);
+    if (g) return g.id;
+    if (list.length < 100) break;
+  }
+  const g = await gh('POST', '/gists', { description: 'Гараж машин для лічильника кіл (не видаляйте)', public: false,
+    files: { [GIST_MARK]: { content: JSON.stringify({ app: 'lap-counter', v: 1, note: 'Кожна машина лежить в окремому файлі car-*.json' }) } } });
+  return g.id;
+}
+async function sync() {
+  if (!SY.token || demo) return;
+  if (syBusy || race.state === 'running' || race.state === 'countdown') { syAgain = true; return; }
+  syBusy = true; syAgain = false; syncUI('синхронізую…');
+  try {
+    if (!SY.gist) { SY.gist = await findOrCreateGist(); saveSync(); }
+    let g;
+    try { g = await gh('GET', `/gists/${SY.gist}`); }
+    catch (e) { if (!e.nf) throw e; SY.gist = await findOrCreateGist(); saveSync(); g = await gh('GET', `/gists/${SY.gist}`); }
+    const remote = {}; let rdel = {};
+    for (const [fn, f] of Object.entries(g.files || {})) {
+      if (fn !== 'deleted.json' && !fn.startsWith('car-')) continue;
+      const txt = f.truncated ? await (await fetch(f.raw_url, { cache: 'no-store' })).text() : f.content;
+      try { const d = JSON.parse(txt || '{}'); if (fn === 'deleted.json') rdel = d; else if (d.uid) remote[d.uid] = d; } catch (e) { console.warn(fn, e); }
+    }
+    if (demo || race.state === 'running' || race.state === 'countdown') { syAgain = true; return; }
+    // 1) об'єднати «надгробки» видалених машин
+    let delChanged = false;
+    for (const [u, t] of Object.entries(rdel)) if (!(SY.del[u] >= t)) SY.del[u] = t;
+    for (const u of Object.keys(SY.del)) if (!(rdel[u] >= SY.del[u])) delChanged = true;
+    // 2) застосувати до локального гаража: видалене прибрати, новіше з хмари взяти
+    let changed = false;
+    const before = cars.length;
+    cars = cars.filter(c => !SY.del[c.uid]);
+    if (cars.length !== before) changed = true;
+    if (selCar && !cars.includes(selCar)) { selCar = null; if (mode === 'sample') setMode(null); }
+    for (const r of Object.values(remote)) {
+      if (SY.del[r.uid]) continue;
+      const l = cars.find(c => c.uid === r.uid);
+      if (!l) { cars.push(newCar({ ...pickCar(r), inRace: true })); changed = true; }
+      else if ((r.upd || 0) > (l.upd || 0)) { Object.assign(l, pickCar(r)); changed = true; }
+    }
+    // 3) що відправити в хмару
+    const files = {};
+    for (const c of cars) { const r = remote[c.uid]; if (!r || (c.upd || 0) > (r.upd || 0)) files[`car-${c.uid}.json`] = { content: JSON.stringify(pickCar(c)) }; }
+    for (const u of Object.keys(remote)) if (SY.del[u]) files[`car-${u}.json`] = null;
+    if (delChanged) files['deleted.json'] = { content: JSON.stringify(SY.del) };
+    SY.sig = {}; cars.forEach(c => SY.sig[c.uid] = carSig(c));
+    saveSync();
+    if (changed) { save(); renderCars(); renderBoard(); }
+    if (Object.keys(files).length) await gh('PATCH', `/gists/${SY.gist}`, { files });
+    SY.last = Date.now(); saveSync(); syncUI();
+    if (changed) log('Гараж оновлено з інших пристроїв.');
+  } catch (e) {
+    console.warn(e); syncUI('помилка: ' + e.message, 'bad');
+  } finally {
+    syBusy = false;
+    if (syAgain) { clearTimeout(syTimer); syTimer = setTimeout(sync, 3000); }
+  }
+}
+function syncLink() { return location.origin + location.pathname + '#garage=' + SY.token + '.' + SY.gist; }
+function connect(token, gist) {
+  SY.token = token.trim(); SY.gist = gist || ''; SY.last = 0; saveSync(); syncUI(); sync();
+}
+$('tokBtn').onclick = () => {
+  const t = $('tokIn').value.trim();
+  if (!/^(ghp_|github_pat_)[A-Za-z0-9_]{20,}$/.test(t)) { syncUI('це не схоже на ключ GitHub (ghp_…)', 'bad'); return; }
+  $('tokIn').value = ''; connect(t);
+};
+$('syncNow').onclick = () => sync();
+$('syncOffBtn').onclick = () => {
+  if (!confirm('Від\'єднати цей пристрій від спільного гаража? Машини залишаться на пристрої, але перестануть оновлюватися.')) return;
+  SY.token = ''; SY.gist = ''; saveSync(); $('syncQR').style.display = 'none'; syncUI();
+};
+$('syncLink').onclick = () => {
+  if (!SY.gist) { syncUI('зачекайте завершення синхронізації', 'bad'); return; }
+  const box = $('syncQR');
+  if (box.style.display !== 'none') { box.style.display = 'none'; return; }
+  try { const q = qrcode(0, 'L'); q.addData(syncLink()); q.make(); $('qrImg').src = q.createDataURL(6, 2); } catch (e) { $('qrImg').alt = 'QR-код недоступний, скопіюйте посилання'; }
+  box.style.display = '';
+};
+$('copyLink').onclick = async () => {
+  try { await navigator.clipboard.writeText(syncLink()); $('copyLink').textContent = '✅ Скопійовано'; }
+  catch (e) { prompt('Скопіюйте посилання:', syncLink()); }
+};
+// Експорт / імпорт гаража файлом (запасний спосіб, працює без інтернету)
+$('expBtn').onclick = () => {
+  if (demo) { msg('Вийдіть з демо, щоб зберегти свій гараж.'); return; }
+  const blob = new Blob([JSON.stringify({ app: 'lap-counter-garage', v: 1, saved: new Date().toISOString(), cars: cars.map(pickCar) })], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = `garazh-${new Date().toISOString().slice(0, 10)}.json`; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+$('impIn').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  if (demo) { msg('Вийдіть з демо, щоб додати машини у свій гараж.'); return; }
+  try {
+    const d = JSON.parse(await f.text());
+    if (!Array.isArray(d.cars)) throw new Error('не той файл');
+    let add = 0, upd = 0;
+    for (const r of d.cars) {
+      if (!r || typeof r.name !== 'string') continue;
+      const x = { uid: r.uid || newUid(), upd: r.upd || 0, name: r.name, samples: r.samples || [], rgb: r.rgb || [], photos: r.photos || [] };
+      delete SY.del[x.uid];
+      const l = cars.find(c => c.uid === x.uid);
+      if (!l) { cars.push(newCar({ ...x, inRace: true })); add++; }
+      else if (x.upd > (l.upd || 0)) { Object.assign(l, x); upd++; }
+    }
+    save(); renderCars(); renderBoard();
+    msg(`З файлу додано машин: ${add}, оновлено: ${upd}.`);
+  } catch (err) { msg('Не вдалося прочитати файл гаража: ' + err.message); }
+});
+// Посилання з іншого пристрою: …#garage=<ключ>.<gist>
+window.addEventListener('hashchange', () => { if (fromLink()) { syncUI(); sync(); } });
+(function () { fromLink(); })();
+function fromLink() {
+  const m = location.hash.match(/^#garage=([A-Za-z0-9_]+)\.([0-9a-f]+)$/);
+  if (!m) return false;
+  history.replaceState(null, '', location.pathname + location.search);
+  loadSync(); SY.token = m[1]; SY.gist = m[2]; SY.last = 0; saveSync();
+  setTimeout(() => log('Цей пристрій під\'єднано до спільного гаража.'), 0);
+  return true;
 }
 
 /* ---------- колір: RGB -> CIE Lab ---------- */
@@ -298,7 +504,10 @@ function sampleAt(p) {
   selCar.samples.push(lab.map(v => +v.toFixed(1)));
   selCar.rgb.push([r, g, b]);
   log(`${selCar.name}: додано колір rgb(${r},${g},${b})`);
+  msg(`✅ Колір додано до «${selCar.name}».`);
+  const done = selCar;
   save(); renderCars(); setMode(null);
+  const el = document.querySelector(`.car[data-id="${done.id}"]`); if (el) setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'center' }), 600);
 }
 
 function setMode(m, car) {
@@ -524,12 +733,13 @@ function renderCars() {
         <input type="text" value="${c.name.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}" data-act="name">
         <label class="race-chk"><input type="checkbox" data-act="race" ${c.inRace ? 'checked' : ''}> У гонці</label>
         <div class="photos">${c.photos.map((u, i) => `<img src="${u}" data-act="photo" data-i="${i}" alt="фото">`).join('')}</div>
+        <div class="small">${c.photos.length ? `Фото: ${c.photos.length}. Можна додати ще з інших боків. Торкніться фото, щоб узяти з нього колір.` : 'Додайте кілька фото з різних боків (можна вибрати одразу кілька).'}</div>
         <div class="small">Кольорів: ${c.samples.length} · у зоні: <span data-cnt>0</span> точок <span class="see" data-see>БАЧУ</span></div>
         <div class="meter"><b data-meter></b></div>
       </div>
       <div style="display:flex;flex-direction:column;gap:4px">
-        <button class="mini" data-act="addphoto">📸 Фото</button>
-        <button class="mini" data-act="sample">🎯 Колір з камери</button>
+        <button class="mini" data-act="addphoto">📸 Додати фото</button>
+        <button class="mini" data-act="sample">🎯 Колір з відео</button>
         <button class="mini" data-act="clear">Очистити кольори</button>
         <button class="mini danger" data-act="del">Видалити</button>
       </div>
@@ -549,7 +759,11 @@ $('cars').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const c = cars.find(x => x.id == b.closest('.car').dataset.id);
   const a = b.dataset.act;
-  if (a === 'sample') { if (!haveSrc()) { msg('Спершу виберіть відео або увімкніть камеру.'); return; } selCar = c; setMode('sample', c); }
+  if (a === 'sample') {
+    $('stage').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!haveSrc()) { msg(`Щоб узяти колір «${c.name}» з відео, спершу виберіть відео гонки або увімкніть камеру (кнопки під цим вікном). Потім знову натисніть «🎯 Колір з відео».`); flash(); return; }
+    selCar = c; setMode('sample', c); msg(`Торкніться машини «${c.name}» на відео.`); flash();
+  }
   if (a === 'clear') { c.samples = []; c.rgb = []; save(); renderCars(); }
   if (a === 'del') { if (!confirm(`Видалити «${c.name}» з гаража?`)) return; cars = cars.filter(x => x !== c); save(); renderCars(); renderBoard(); }
   if (a === 'addphoto') { photoCar = c; $('photoIn').value = ''; $('photoIn').click(); }
@@ -571,21 +785,27 @@ $('noneIn').onclick = () => { cars.forEach(c => { c.inRace = false; c.present = 
 /* ---------- фото машин ---------- */
 let photoCar = null, photoIdx = -1;
 const pcan = $('pcan'), pcx = pcan.getContext('2d', { willReadFrequently: true });
-$('photoIn').addEventListener('change', e => {
-  const f = e.target.files[0]; if (!f || !photoCar) return;
-  const img = new Image(), url = URL.createObjectURL(f);
-  img.onload = () => {
-    URL.revokeObjectURL(url);
-    const k = Math.min(1, 640 / Math.max(img.width, img.height));
-    const c = document.createElement('canvas');
-    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-    photoCar.photos.push(c.toDataURL('image/jpeg', 0.7));
-    save(); renderCars();
-    openPhoto(photoCar, photoCar.photos.length - 1);
-  };
-  img.onerror = () => { URL.revokeObjectURL(url); msg('Не вдалося відкрити фото.'); };
-  img.src = url;
+function readPhoto(f) {
+  return new Promise(res => {
+    const img = new Image(), url = URL.createObjectURL(f);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const k = Math.min(1, 640 / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      res(c.toDataURL('image/jpeg', 0.7));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); res(null); };
+    img.src = url;
+  });
+}
+$('photoIn').addEventListener('change', async e => {
+  const files = [...e.target.files], car = photoCar; if (!files.length || !car) return;
+  const first = car.photos.length;
+  for (const f of files) { const u = await readPhoto(f); if (u) car.photos.push(u); else msg('Не вдалося відкрити одне з фото.'); }
+  save(); renderCars();
+  if (car.photos.length > first) openPhoto(car, first);
 });
 function openPhoto(c, i) {
   photoCar = c; photoIdx = i;
@@ -805,13 +1025,14 @@ $('seek').addEventListener('input', () => {
 });
 if ('requestVideoFrameCallback' in video) video.requestVideoFrameCallback(onVFrame);
 
-load(); bindSettings(); renderCars(); renderBoard();
+loadSync(); load(); save(); bindSettings(); renderCars(); renderBoard(); syncUI(); sync();
 setSrc(navigator.mediaDevices?.getUserMedia && window.isSecureContext ? 'cam' : 'file');
 /* не давати екрану телефона згаснути під час роботи */
 let wakeLock = null;
 async function keepAwake() { try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => wakeLock = null); } } catch (e) {} }
 document.addEventListener('click', keepAwake);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { keepAwake(); sync(); } });
+setInterval(() => { if (document.visibilityState === 'visible') sync(); }, 60000);
 requestAnimationFrame(loop);
 </script>
 </body>
