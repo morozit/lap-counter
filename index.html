@@ -37,6 +37,14 @@
   .panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px}
   .car{display:grid;grid-template-columns:28px 1fr auto;gap:8px;align-items:center;padding:8px;border:1px solid var(--line);border-radius:8px;margin-bottom:8px}
   .car.sel{border-color:var(--acc)}
+  .car.off{opacity:.55}
+  .race-chk{display:flex;align-items:center;gap:6px;font-weight:600;cursor:pointer}
+  .race-chk input{width:20px;height:20px;accent-color:var(--acc)}
+  .photos{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
+  .photos img{width:48px;height:36px;object-fit:cover;border-radius:4px;border:1px solid var(--line);cursor:pointer}
+  #pmodal{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:50;display:none;flex-direction:column;align-items:center;justify-content:center;padding:12px;gap:10px}
+  #pmodal canvas{max-width:100%;max-height:70vh;border-radius:6px;touch-action:none;cursor:crosshair}
+  #pmodal .ptitle{color:var(--acc);font-weight:700;text-align:center}
   .sw{width:28px;height:28px;border-radius:50%;border:2px solid #fff3;display:flex;flex-wrap:wrap;overflow:hidden}
   .sw i{flex:1 1 50%;min-height:50%}
   .car input[type=text]{width:100%;padding:4px 8px}
@@ -117,16 +125,32 @@
         <li>Повзунком під відео знайдіть момент, коли в зоні немає машин, і натисніть «Запам'ятати порожню трасу».</li>
         <li>Повзунком знайдіть кадр, де видно машину. «+ Додати машину» → «🎯 Взяти колір» → торкніться машини на відео. Можна взяти 2–3 кольори з однієї машини (кузов, наліпка, підсвітка).</li>
         <li>Натисніть «▶ Порахувати кола»: відео програється з початку, і програма рахує кола та час. Якщо щось пропущено, збільште допуск або зменшіть кількість точок у налаштуваннях і порахуйте ще раз.</li>
-        <li>Жива камера працює, лише коли цей файл відкрито на комп'ютері в Chrome (за посиланням браузер не дає доступу до камери).</li>
+        <li>Колір, узятий з живої камери над трасою (кнопка «🎯 Колір з камери»), працює найнадійніше, бо освітлення те саме. Колір з фото — зручний старт, але при іншому світлі може не збігтися.</li>
         <li>Порада: на темну/сіру машину наклейте яскравий шматочок кольорового скотчу на дах — так розпізнавання значно надійніше. Кольори машин мають відрізнятися.</li>
       </ol>
     </details>
   </section>
 
   <section>
-    <h2>Машини</h2>
+    <h2>Гараж машин</h2>
+    <div class="small" style="margin-bottom:8px">Додайте всі свої машини один раз: назва, фото з різних боків і колір. Перед стартом позначте галочкою «У гонці», хто змагається.</div>
+    <div class="row" style="margin:0 0 8px">
+      <span id="racers" class="small"></span>
+      <button class="mini" id="allIn">Усі в гонку</button>
+      <button class="mini" id="noneIn">Нікого</button>
+    </div>
     <div id="cars"></div>
     <button id="addCar">+ Додати машину</button>
+    <input type="file" id="photoIn" accept="image/*" hidden>
+    <div id="pmodal">
+      <div class="ptitle" id="ptitle"></div>
+      <canvas id="pcan"></canvas>
+      <div class="small" id="pinfo"></div>
+      <div class="row" style="justify-content:center">
+        <button id="pdone" class="primary">Готово</button>
+        <button id="pdel" class="danger">Видалити фото</button>
+      </div>
+    </div>
 
     <h2>Гонка</h2>
     <div class="panel">
@@ -174,8 +198,8 @@ const race = { state: 'idle', t0: 0, tStop: 0, finishOrder: [] };
 function msg(t) { $('status').textContent = t || ''; }
 function save() {
   try { localStorage.setItem('lapcounter', JSON.stringify({
-    S, zone, cars: cars.map(c => ({ id: c.id, name: c.name, samples: c.samples, rgb: c.rgb }))
-  })); } catch (e) {}
+    S, zone, cars: cars.map(c => ({ id: c.id, name: c.name, samples: c.samples, rgb: c.rgb, photos: c.photos, inRace: c.inRace }))
+  })); } catch (e) { msg('Не вдалося зберегти: забагато фото. Видаліть кілька фото.'); }
 }
 function load() {
   try {
@@ -188,7 +212,7 @@ function load() {
 }
 function newCar(o = {}) {
   return Object.assign({
-    id: nextId++, name: 'Машина ' + (cars.length + 1), samples: [], rgb: [],
+    id: nextId++, name: 'Машина ' + (cars.length + 1), samples: [], rgb: [], photos: [], inRace: true,
     laps: 0, lapTimes: [], best: 0, lastCross: 0, started: false, finished: false, finishTime: 0,
     present: false, absent: 0, count: 0, seenAt: 0
   }, o);
@@ -340,6 +364,7 @@ function processFrame(now, force) {
     fgCount++;
     let best = -1, bd = tol2;
     for (let k = 0; k < cars.length; k++) {
+      if (!cars[k].inRace) continue;
       const sm = cars[k].samples;
       for (let s = 0; s < sm.length; s++) {
         const e1 = L - sm[s][0], e2 = A - sm[s][1], e3 = B - sm[s][2];
@@ -358,7 +383,7 @@ function processFrame(now, force) {
   let anyPresent = false;
   cars.forEach((c, k) => {
     c.count = counts[k];
-    if (c.samples.length && c.count >= S.minPix) {
+    if (c.inRace && c.samples.length && c.count >= S.minPix) {
       c.absent = 0;
       if (!c.present) { c.present = true; onCross(c, now); }
     } else if (c.count < S.minPix * 0.5) {
@@ -408,7 +433,7 @@ function onCross(c, now, force) {
     beep(1046, 0.4);
     say(place === 1 ? `${c.name} перемагає!` : `${c.name} фінішує ${place}-м`);
     log(`🏁 ${c.name} фінішував ${place}-м, загальний час ${fmt(c.finishTime)}`);
-    const active = cars.filter(x => x.samples.length);
+    const active = cars.filter(x => x.inRace && x.samples.length);
     if (active.every(x => x.finished)) stopRace('Усі машини фінішували');
   } else {
     beep(isBest ? 988 : 880, 0.1);
@@ -424,7 +449,7 @@ function resetStats() {
 function startRace() {
   if (!haveSrc()) { msg(src === 'cam' ? 'Спершу увімкніть камеру.' : 'Спершу виберіть відео.'); return; }
   if (!zone) { msg('Спершу намалюйте зону фінішу.'); return; }
-  if (!cars.some(c => c.samples.length)) { msg('Додайте хоча б одну машину і візьміть її колір.'); return; }
+  if (!cars.some(c => c.inRace && c.samples.length)) { msg('Позначте «У гонці» хоча б одну машину з кольором.'); return; }
   msg(''); resetStats(); renderBoard();
   if (src === 'file') {
     race.state = 'running'; race.t0 = 0; lastNow = -1;
@@ -487,19 +512,24 @@ function updateClock() {
 }
 function renderCars() {
   $('cars').innerHTML = cars.map(c => `
-    <div class="car ${selCar === c && mode === 'sample' ? 'sel' : ''}" data-id="${c.id}">
+    <div class="car ${selCar === c && mode === 'sample' ? 'sel' : ''} ${c.inRace ? '' : 'off'}" data-id="${c.id}">
       <div class="sw">${c.rgb.length ? c.rgb.map(v => `<i style="background:rgb(${v})"></i>`).join('') : '<i style="background:#444"></i>'}</div>
       <div>
-        <input type="text" value="${c.name.replace(/"/g, '&quot;')}" data-act="name">
+        <input type="text" value="${c.name.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}" data-act="name">
+        <label class="race-chk"><input type="checkbox" data-act="race" ${c.inRace ? 'checked' : ''}> У гонці</label>
+        <div class="photos">${c.photos.map((u, i) => `<img src="${u}" data-act="photo" data-i="${i}" alt="фото">`).join('')}</div>
         <div class="small">Кольорів: ${c.samples.length} · у зоні: <span data-cnt>0</span> точок <span class="see" data-see>БАЧУ</span></div>
         <div class="meter"><b data-meter></b></div>
       </div>
       <div style="display:flex;flex-direction:column;gap:4px">
-        <button class="mini" data-act="sample">🎯 Взяти колір</button>
+        <button class="mini" data-act="addphoto">📸 Фото</button>
+        <button class="mini" data-act="sample">🎯 Колір з камери</button>
         <button class="mini" data-act="clear">Очистити кольори</button>
         <button class="mini danger" data-act="del">Видалити</button>
       </div>
     </div>`).join('') || '<div class="small">Ще немає машин. Додайте першу.</div>';
+  const n = cars.filter(c => c.inRace).length;
+  $('racers').textContent = `У гонці: ${n} з ${cars.length}`;
 }
 function updateMeters(now) {
   document.querySelectorAll('.car').forEach(el => {
@@ -515,15 +545,79 @@ $('cars').addEventListener('click', e => {
   const a = b.dataset.act;
   if (a === 'sample') { if (!haveSrc()) { msg('Спершу виберіть відео або увімкніть камеру.'); return; } selCar = c; setMode('sample', c); }
   if (a === 'clear') { c.samples = []; c.rgb = []; save(); renderCars(); }
-  if (a === 'del') { cars = cars.filter(x => x !== c); save(); renderCars(); renderBoard(); }
+  if (a === 'del') { if (!confirm(`Видалити «${c.name}» з гаража?`)) return; cars = cars.filter(x => x !== c); save(); renderCars(); renderBoard(); }
+  if (a === 'addphoto') { photoCar = c; $('photoIn').value = ''; $('photoIn').click(); }
 });
+$('cars').addEventListener('click', e => {
+  const im = e.target.closest('img[data-act=photo]'); if (!im) return;
+  const c = cars.find(x => x.id == im.closest('.car').dataset.id);
+  openPhoto(c, +im.dataset.i);
+});
+$('cars').addEventListener('change', e => {
+  if (e.target.dataset.act !== 'race') return;
+  const c = cars.find(x => x.id == e.target.closest('.car').dataset.id);
+  c.inRace = e.target.checked; if (!c.inRace) c.present = false;
+  save(); renderCars(); renderBoard();
+});
+$('allIn').onclick = () => { cars.forEach(c => c.inRace = true); save(); renderCars(); renderBoard(); };
+$('noneIn').onclick = () => { cars.forEach(c => { c.inRace = false; c.present = false; }); save(); renderCars(); renderBoard(); };
+
+/* ---------- фото машин ---------- */
+let photoCar = null, photoIdx = -1;
+const pcan = $('pcan'), pcx = pcan.getContext('2d', { willReadFrequently: true });
+$('photoIn').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f || !photoCar) return;
+  const img = new Image(), url = URL.createObjectURL(f);
+  img.onload = () => {
+    URL.revokeObjectURL(url);
+    const k = Math.min(1, 640 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    photoCar.photos.push(c.toDataURL('image/jpeg', 0.7));
+    save(); renderCars();
+    openPhoto(photoCar, photoCar.photos.length - 1);
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); msg('Не вдалося відкрити фото.'); };
+  img.src = url;
+});
+function openPhoto(c, i) {
+  photoCar = c; photoIdx = i;
+  const img = new Image();
+  img.onload = () => {
+    pcan.width = img.width; pcan.height = img.height; pcx.drawImage(img, 0, 0);
+    $('ptitle').textContent = `${c.name}: торкніться машини на фото, щоб додати її колір`;
+    photoInfo(); $('pmodal').style.display = 'flex';
+  };
+  img.src = c.photos[i];
+}
+function photoInfo() { $('pinfo').textContent = `Кольорів у машини: ${photoCar.samples.length}. Торкайтеся яскравих частин (кузов, наклейка), не фону.`; }
+pcan.addEventListener('pointerdown', e => {
+  const r = pcan.getBoundingClientRect();
+  const x = Math.round((e.clientX - r.left) / r.width * pcan.width), y = Math.round((e.clientY - r.top) / r.height * pcan.height);
+  const R = 3, d = pcx.getImageData(Math.max(0, x - R), Math.max(0, y - R), R * 2 + 1, R * 2 + 1).data;
+  let rr = 0, g = 0, b = 0, n = d.length / 4;
+  for (let j = 0; j < d.length; j += 4) { rr += d[j]; g += d[j + 1]; b += d[j + 2]; }
+  rr = Math.round(rr / n); g = Math.round(g / n); b = Math.round(b / n);
+  const lab = [0, 0, 0]; toLab(rr, g, b, lab, 0);
+  photoCar.samples.push(lab.map(v => +v.toFixed(1))); photoCar.rgb.push([rr, g, b]);
+  pcx.strokeStyle = '#fff'; pcx.lineWidth = 3; pcx.beginPath(); pcx.arc(x, y, 10, 0, 7); pcx.stroke();
+  pcx.fillStyle = `rgb(${rr},${g},${b})`; pcx.beginPath(); pcx.arc(x, y, 8, 0, 7); pcx.fill();
+  log(`${photoCar.name}: колір з фото rgb(${rr},${g},${b})`);
+  save(); renderCars(); photoInfo();
+});
+$('pdone').onclick = () => { $('pmodal').style.display = 'none'; };
+$('pdel').onclick = () => {
+  if (!confirm('Видалити це фото?')) return;
+  photoCar.photos.splice(photoIdx, 1); save(); renderCars(); $('pmodal').style.display = 'none';
+};
 $('cars').addEventListener('input', e => {
   if (e.target.dataset.act !== 'name') return;
   const c = cars.find(x => x.id == e.target.closest('.car').dataset.id);
   c.name = e.target.value; save(); renderBoard();
 });
 function renderBoard() {
-  const list = cars.filter(c => c.samples.length || c.laps).slice().sort((a, b) => {
+  const list = cars.filter(c => c.inRace && (c.samples.length || c.laps)).slice().sort((a, b) => {
     const fa = race.finishOrder.indexOf(a), fb = race.finishOrder.indexOf(b);
     if (fa >= 0 || fb >= 0) return (fa < 0 ? 1e9 : fa) - (fb < 0 ? 1e9 : fb);
     return b.laps - a.laps || (a.lastCross || 1e15) - (b.lastCross || 1e15);
