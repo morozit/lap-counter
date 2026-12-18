@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Запис сигналів машинки</title>
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 860px; margin: 20px auto; padding: 0 16px; background:#16181d; color:#e8e8e8; }
+  h1 { font-size: 24px; } h2 { font-size: 18px; margin-top: 28px; }
+  .step { background:#22252c; border-radius:10px; padding:14px 16px; margin:12px 0; }
+  button { font-size:15px; padding:9px 14px; border-radius:8px; border:0; background:#3b82f6; color:#fff; cursor:pointer; margin:4px 4px 4px 0; }
+  button.mark { background:#f59e0b; color:#111; }
+  button.grey { background:#555; }
+  button:disabled { opacity:.4; cursor:default; }
+  #log { background:#0b0c0f; border-radius:8px; padding:10px; height:380px; overflow:auto; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space:pre-wrap; }
+  .m { color:#f59e0b; font-weight:bold; }
+  .warn { background:#4a2d10; padding:10px 14px; border-radius:8px; }
+  code { background:#333; padding:1px 5px; border-radius:4px; }
+</style>
+</head>
+<body>
+<h1>Запис сигналів машинки</h1>
+<p>Ця сторінка один раз записує, які команди офіційний застосунок RC Car «кричить» в ефір. Потім за цими записами зробимо власний пульт.</p>
+<p class="warn" id="nosupport" hidden>Цей браузер не вміє працювати з USB. Відкрий сторінку в <b>Chrome</b> або <b>Edge</b> на комп'ютері.</p>
+
+<div class="step">
+<h2>1. Прошити плату</h2>
+<p>Підключи плату ESP32 до комп'ютера USB-кабелем і натисни кнопку. У віконці вибери порт (часто називається <code>CP210x</code> або <code>CH340</code>). Якщо порту нема, постав драйвер CP210x або CH340 і спробуй ще раз.</p>
+<esp-web-install-button manifest="manifest-sniffer.json">
+  <button slot="activate">Прошити плату</button>
+  <span slot="unsupported">Потрібен Chrome або Edge на комп'ютері.</span>
+</esp-web-install-button>
+<p>Якщо прошивка не стартує, затисни на платі кнопку <b>BOOT</b>, поки не почнеться запис.</p>
+</div>
+
+<div class="step">
+<h2>2. Слухати ефір</h2>
+<p>Закрий віконце прошивки, натисни «Підключитися» і знову вибери той самий порт. Мають з'явитися рядки.</p>
+<button id="connect">Підключитися</button>
+<button id="disconnect" class="grey" disabled>Відключитися</button>
+<span id="status"></span>
+</div>
+
+<div class="step">
+<h2>3. Записати команди</h2>
+<p>Машинку увімкни, телефон тримай <b>поруч із платою</b>. Перед кожною дією натисни тут відповідну жовту кнопку (вона поставить позначку в записі), потім у застосунку тримай цю дію 2-3 секунди і відпусти.</p>
+<p>Почни з «Підключення» (відкрий застосунок і підключи машинку), далі по черзі решта.</p>
+<div id="marks"></div>
+<button class="grey" id="clear">Очистити запис</button>
+<button id="copy">Скопіювати весь запис</button>
+<button id="save" class="grey">Зберегти у файл</button>
+<p>Готовий запис скопіюй і встав у чат (або надішли збережений файл).</p>
+</div>
+
+<div id="log"></div>
+
+<script>
+const marks = ['Підключення','Нічого не тисну','Газ вперед','Назад','Вліво','Вправо','Газ + вліво','Газ + вправо','Швидкість 1','Швидкість 2','Швидкість 3','Фари / звук','Відключення'];
+const logEl = document.getElementById('log');
+const st = document.getElementById('status');
+let port, reader, keepReading = false, buf = '', text = '';
+if (!('serial' in navigator)) document.getElementById('nosupport').hidden = false;
+
+function add(line, cls) {
+  text += line + '\n';
+  const d = document.createElement('div'); d.textContent = line; if (cls) d.className = cls;
+  logEl.appendChild(d);
+  while (logEl.childNodes.length > 3000) logEl.removeChild(logEl.firstChild);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+for (const m of marks) {
+  const b = document.createElement('button'); b.className = 'mark'; b.textContent = m;
+  b.onclick = () => add('=== ' + m.toUpperCase() + ' ===', 'm');
+  document.getElementById('marks').appendChild(b);
+}
+document.getElementById('clear').onclick = () => { text = ''; logEl.innerHTML = ''; };
+document.getElementById('copy').onclick = async () => { await navigator.clipboard.writeText(text); st.textContent = 'Скопійовано ✔'; };
+document.getElementById('save').onclick = () => {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type:'text/plain'}));
+  a.download = 'zapys-signaliv.txt'; a.click();
+};
+
+document.getElementById('connect').onclick = async () => {
+  try {
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 115200 });
+    // pulse reset so the board starts fresh
+    await port.setSignals({ dataTerminalReady: false, requestToSend: true });
+    await new Promise(r => setTimeout(r, 100));
+    await port.setSignals({ dataTerminalReady: false, requestToSend: false });
+  } catch (e) { st.textContent = 'Не вдалося: ' + e.message; return; }
+  st.textContent = 'Підключено, слухаю…';
+  document.getElementById('connect').disabled = true;
+  document.getElementById('disconnect').disabled = false;
+  keepReading = true;
+  const dec = new TextDecoder();
+  while (port.readable && keepReading) {
+    reader = port.readable.getReader();
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let i;
+        while ((i = buf.indexOf('\n')) >= 0) { add(buf.slice(0, i).replace(/\r$/, '')); buf = buf.slice(i + 1); }
+      }
+    } catch (e) { add('[помилка читання: ' + e.message + ']'); }
+    finally { reader.releaseLock(); }
+  }
+};
+document.getElementById('disconnect').onclick = async () => {
+  keepReading = false;
+  try { await reader?.cancel(); await port?.close(); } catch (e) {}
+  st.textContent = 'Відключено';
+  document.getElementById('connect').disabled = false;
+  document.getElementById('disconnect').disabled = true;
+};
+</script>
+</body>
+</html>
