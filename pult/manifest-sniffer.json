@@ -1,0 +1,8 @@
+{
+  "name": "Запис сигналів машинки (BLE sniffer)",
+  "version": "1",
+  "new_install_prompt_erase": true,
+  "builds": [
+    { "chipFamily": "ESP32", "parts": [ { "path": "sniffer.bin", "offset": 0 } ] }
+  ]
+}
