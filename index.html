@@ -77,6 +77,7 @@
     <div class="tabs">
       <button id="tabFile" class="active">📹 Відео з телефону</button>
       <button id="tabCam">📷 Жива камера</button>
+      <button id="tabDemo">🎮 Демо</button>
     </div>
     <div id="stage">
       <div id="empty">Зніміть гонку на телефон і натисніть «Вибрати відео» нижче</div>
@@ -96,6 +97,9 @@
     <div class="row" id="camRow" style="display:none">
       <select id="camSel"><option value="">Камера за замовчуванням</option></select>
       <button id="camBtn" class="primary">📷 Увімкнути камеру</button>
+    </div>
+    <div class="row" id="demoRow" style="display:none">
+      <span class="small">Імітація: 4 машини їздять по трасі, програма рахує їхні кола. Натисніть «▶ Старт». Ваш гараж не змінюється.</span>
     </div>
     <div id="status"></div>
     <div class="row">
@@ -180,6 +184,7 @@ const maskC = document.createElement('canvas'), mctx = maskC.getContext('2d');
 
 let PW = 480, PH = 270;
 let stream = null;
+let demo = null;          // стан демо-режиму
 let src = 'file';          // 'file' | 'cam'
 let lastNow = -1;
 const haveSrc = () => src === 'cam' ? !!stream : !!video.src;
@@ -197,6 +202,7 @@ const race = { state: 'idle', t0: 0, tStop: 0, finishOrder: [] };
 /* ---------- збереження ---------- */
 function msg(t) { $('status').textContent = t || ''; }
 function save() {
+  if (demo) return;
   try { localStorage.setItem('lapcounter', JSON.stringify({
     S, zone, cars: cars.map(c => ({ id: c.id, name: c.name, samples: c.samples, rgb: c.rgb, photos: c.photos, inRace: c.inRace }))
   })); } catch (e) { msg('Не вдалося зберегти: забагато фото. Видаліть кілька фото.'); }
@@ -684,20 +690,89 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') setMode(null
 /* ---------- відео з файлу ---------- */
 function vfmt(s) { s = s || 0; const m = Math.floor(s / 60); return `${m}:${String(Math.floor(s - m * 60)).padStart(2, '0')}`; }
 function setSrc(m) {
-  src = m;
-  $('tabFile').classList.toggle('active', m === 'file'); $('tabCam').classList.toggle('active', m === 'cam');
+  if (m !== 'demo' && demo) stopDemo();
+  src = m === 'demo' ? 'cam' : m;
+  $('tabFile').classList.toggle('active', m === 'file'); $('tabCam').classList.toggle('active', m === 'cam'); $('tabDemo').classList.toggle('active', m === 'demo');
+  $('demoRow').style.display = m === 'demo' ? '' : 'none';
   $('fileRow').style.display = m === 'file' ? '' : 'none';
   $('vctl').style.display = m === 'file' && video.src ? 'flex' : 'none';
   $('camRow').style.display = m === 'cam' ? '' : 'none';
   $('startBtn').textContent = m === 'file' ? '▶ Порахувати кола' : '▶ Старт';
   $('empty').textContent = m === 'file' ? 'Зніміть гонку на телефон і натисніть «Вибрати відео» нижче' : 'Натисніть «Увімкнути камеру»';
   if (m === 'file' && stream) { stream.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null; }
+  if (m === 'cam' && stream && stream.demo) { stream.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null; }
   if (m === 'cam') { video.pause(); }
-  $('empty').style.display = haveSrc() ? 'none' : 'flex';
   race.state = 'idle'; msg('');
+  if (m === 'demo' && !demo) startDemo();
+  $('empty').style.display = haveSrc() ? 'none' : 'flex';
+}
+
+/* ---------- демо: імітація гонки ---------- */
+function startDemo() {
+  demo = { cars, zone, S: { ...S }, raf: 0 };
+  const W = 640, H = 360, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  const spec = [['Червона', [220, 40, 40], 1.00], ['Синя', [40, 90, 230], 0.96], ['Жовта', [240, 210, 30], 0.93], ['Зелена', [40, 190, 80], 0.90]];
+  nextId = 1000;
+  cars = spec.map(([name, rgb], i) => {
+    const lab = [0, 0, 0]; toLab(rgb[0], rgb[1], rgb[2], lab, 0);
+    const ph = side => {                 // намальоване «фото» машини зверху та збоку
+      const c = document.createElement('canvas'); c.width = 160; c.height = 120; const x = c.getContext('2d');
+      x.fillStyle = '#d8d4cc'; x.fillRect(0, 0, 160, 120); x.fillStyle = `rgb(${rgb})`;
+      if (side) { x.fillRect(20, 50, 120, 30); x.fillRect(55, 34, 50, 20); x.fillStyle = '#111'; [45, 115].forEach(w => { x.beginPath(); x.arc(w, 82, 12, 0, 7); x.fill(); }); }
+      else { x.fillRect(45, 15, 70, 90); x.fillStyle = '#111'; x.fillRect(55, 35, 50, 20); }
+      return c.toDataURL('image/jpeg', 0.8);
+    };
+    return newCar({ name, rgb: [rgb], samples: [lab.map(v => +v.toFixed(1))], photos: [ph(0), ph(1)], inRace: true });
+  });
+  const bots = spec.map(([, rgb, v], i) => ({ rgb, v, a: -0.6 - i * 0.25, lane: i, wob: Math.random() * 6 }));
+  S.target = 5; S.minLap = 1.5; S.startBehind = true; $('target').value = 5;
+  zone = { x0: 0.60, y0: 0.70, x1: 0.80, y1: 0.98 };   // зона фінішу на нижній прямій
+  const cx = W / 2, cy = H / 2;
+  const pos = (a, lane) => {           // овал: дві прямі + два півкола
+    const rx = 190, ry = 120 - lane * 12, L = 2 * rx + Math.PI * ry, t = ((a / (2 * Math.PI)) % 1 + 1) % 1 * 2 * L;
+    if (t < 2 * rx) return [cx - rx + t, cy + ry, 0];
+    if (t < 2 * rx + Math.PI * ry) { const q = (t - 2 * rx) / ry; return [cx + rx + Math.sin(q) * ry, cy + Math.cos(q) * ry, -q]; }
+    const t2 = t - 2 * rx - Math.PI * ry;
+    if (t2 < 2 * rx) return [cx + rx - t2, cy - ry, Math.PI];
+    const q = (t2 - 2 * rx) / ry; return [cx - rx - Math.sin(q) * ry, cy - Math.cos(q) * ry, Math.PI - q];
+  };
+  let last = performance.now();
+  const draw = () => {
+    const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
+    g.fillStyle = '#4a5a40'; g.fillRect(0, 0, W, H);
+    g.strokeStyle = '#3a3a3e'; g.lineWidth = 64; g.beginPath();
+    g.moveTo(cx - 190, cy + 102); g.lineTo(cx + 190, cy + 102); g.arc(cx + 190, cy, 102, Math.PI / 2, -Math.PI / 2, true);
+    g.lineTo(cx - 190, cy - 102); g.arc(cx - 190, cy, 102, -Math.PI / 2, Math.PI / 2, true); g.closePath(); g.stroke();
+    g.fillStyle = '#eee'; for (let k = 0; k < 6; k++) g.fillRect(W * 0.70 - 3, cy + 84 + k * 11, 6, 6);
+    bots.forEach(b => {
+      const go = race.state === 'running' ? 1 : (race.state === 'countdown' ? 0 : 0.5);
+      b.a += dt * go * 1.25 * b.v * (1 + 0.08 * Math.sin(now / 700 + b.wob));
+      const [x, y, r] = pos(b.a, b.lane);
+      g.save(); g.translate(x, y); g.rotate(r);
+      g.fillStyle = `rgb(${b.rgb})`; g.fillRect(-16, -8, 32, 16);
+      g.fillStyle = '#111'; g.fillRect(4, -6, 7, 12);
+      g.restore();
+    });
+    demo.raf = requestAnimationFrame(draw);
+  };
+  draw();
+  stream = cv.captureStream(30); stream.demo = true;
+  video.removeAttribute('src'); video.srcObject = stream;
+  video.play().then(() => { setProcSize(); $('empty').style.display = 'none'; });
+  setProcSize(); bg = null;
+  renderCars(); renderBoard();
+  log('Демо: 4 машини на трасі. Натисніть «▶ Старт».');
+}
+function stopDemo() {
+  cancelAnimationFrame(demo.raf);
+  if (stream && stream.demo) { stream.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null; }
+  cars = demo.cars; zone = demo.zone; Object.assign(S, demo.S); $('target').value = S.target;
+  demo = null; race.state = 'idle'; bg = null; resetStats(); renderCars(); renderBoard();
 }
 $('tabFile').onclick = () => setSrc('file');
 $('tabCam').onclick = () => setSrc('cam');
+$('tabDemo').onclick = () => setSrc('demo');
 $('fileIn').addEventListener('change', () => {
   const f = $('fileIn').files[0]; if (!f) return;
   if (video.src) URL.revokeObjectURL(video.src);
