@@ -220,6 +220,7 @@ const maskC = document.createElement('canvas'), mctx = maskC.getContext('2d');
 
 let PW = 480, PH = 270;
 let stream = null;
+let unkFrames = 0, unkWarned = -1e9;
 let demo = null;          // стан демо-режиму
 let src = 'file';          // 'file' | 'cam'
 let lastNow = -1;
@@ -607,6 +608,17 @@ function processFrame(now, force) {
     if (c.present) anyPresent = true;
   });
 
+  // щось є в зоні, але жодна машина не впізнана
+  const unknown = !anyPresent && fgCount >= S.minPix * 2 && counts.every((v, k) => !cars[k].inRace || v < S.minPix * 0.5);
+  unkFrames = unknown ? unkFrames + 1 : Math.max(0, unkFrames - 1);
+  if (unkFrames >= 4 && now - unkWarned > 6000) {
+    unkWarned = now;
+    const t = fgCount > n * 0.6
+      ? 'Уся зона відрізняється від порожньої траси. Приберіть машини із зони і натисніть «🔄 Запам\'ятати порожню трасу».'
+      : 'Бачу щось у зоні фінішу, але не впізнаю машину за кольором. Зупиніть машину в зоні, натисніть «🎯 Колір з камери» біля неї і торкніться її на відео.';
+    msg('⚠️ ' + t); log(t);
+  }
+
   // повільно підлаштовуємо «порожню трасу» під зміну освітлення
   if (!anyPresent && fgCount < n * 0.15) for (let i = 0; i < bg.length; i++) bg[i] += (cur[i] - bg[i]) * 0.02;
 
@@ -617,10 +629,12 @@ function processFrame(now, force) {
     octx.imageSmoothingEnabled = false;
     octx.drawImage(maskC, zx, zy, zw, zh);
   }
-  octx.strokeStyle = anyPresent ? '#3ccf6e' : '#ffcc00'; octx.lineWidth = 3;
+  const unk = unkFrames >= 2;
+  octx.strokeStyle = anyPresent ? '#3ccf6e' : unk ? '#ff5a4f' : '#ffcc00'; octx.lineWidth = 3;
   octx.strokeRect(zx, zy, zw, zh);
-  octx.fillStyle = '#ffcc00'; octx.font = 'bold 14px system-ui';
-  octx.fillText('ФІНІШ', zx + 4, zy > 18 ? zy - 6 : zy + zh + 16);
+  octx.fillStyle = unk ? '#ff5a4f' : '#ffcc00'; octx.font = 'bold 14px system-ui';
+  const seen = cars.filter(c => c.present).map(c => c.name).join(', ');
+  octx.fillText(anyPresent ? 'ФІНІШ: ' + seen : unk ? 'ФІНІШ: ? не впізнаю' : 'ФІНІШ', zx + 4, zy > 18 ? zy - 6 : zy + zh + 16);
 
   updateMeters(lastNow);
 }
@@ -683,6 +697,7 @@ function startRace() {
     else {
       cd.textContent = 'СТАРТ!'; beep(880, 0.5);
       race.state = 'running'; race.t0 = performance.now();
+      msg(S.startBehind ? 'Гонка йде. Перший проїзд через зону — старт, далі рахуються кола.' : 'Гонка йде. Кожен проїзд через жовту зону = коло.');
       log(`=== Старт гонки на ${S.target} кіл ===`);
       setTimeout(() => cd.style.display = 'none', 800);
     }
